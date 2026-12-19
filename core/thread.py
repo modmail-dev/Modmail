@@ -1327,6 +1327,11 @@ class Thread:
         message1: discord.Message = None,
         note: bool = True,
     ) -> typing.Tuple[discord.Message, typing.List[typing.Optional[discord.Message]]]:
+        def matches_relay_color(embed: discord.Embed) -> bool:
+            # Discord can omit the color field for pure black.
+            color = embed.color.value if embed.color is not None else 0
+            return color == self.bot.mod_color or (either_direction and color == self.bot.recipient_color)
+
         if message1 is not None:
             if note:
                 # For notes, don't require author.url; rely on footer/author.name markers
@@ -1370,11 +1375,11 @@ class Thread:
                         return message1, None
                 # else: fall through to relay checks below
 
-            # Non-note path (regular relayed messages): require author.url and colors
+            # Regular relays must have an author URL and come from the bot.
             if not (
                 message1.embeds
                 and message1.embeds[0].author.url
-                and message1.embeds[0].color
+                and (message1.embeds[0].color is not None or matches_relay_color(message1.embeds[0]))
                 and message1.author == self.bot.user
             ):
                 logger.warning(
@@ -1391,9 +1396,7 @@ class Thread:
                 # Internal bot-only message treated similarly; keep None sentinel
                 return message1, None
 
-            if message1.embeds[0].color.value != self.bot.mod_color and not (
-                either_direction and message1.embeds[0].color.value == self.bot.recipient_color
-            ):
+            if not matches_relay_color(message1.embeds[0]):
                 logger.warning("Message color does not match mod/recipient colors.")
                 raise ValueError("Thread message not found.")
         else:
@@ -1401,11 +1404,7 @@ class Thread:
                 if (
                     message1.embeds
                     and message1.embeds[0].author.url
-                    and message1.embeds[0].color
-                    and (
-                        message1.embeds[0].color.value == self.bot.mod_color
-                        or (either_direction and message1.embeds[0].color.value == self.bot.recipient_color)
-                    )
+                    and matches_relay_color(message1.embeds[0])
                     and message1.embeds[0].author.url.split("#")[-1].isdigit()
                     and message1.author == self.bot.user
                 ):
